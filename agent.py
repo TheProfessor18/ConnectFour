@@ -1,7 +1,9 @@
 from game import Game
-from model import Model, Layer
 import numpy as np
+from model2 import Model
 from pickle import dump, load
+import torch
+from random import random, choice
 
 
 class Agent:
@@ -13,38 +15,68 @@ class Agent:
             with open('modelData.pkl', 'rb') as file:
                 self.model = load(file)
         except FileNotFoundError:
-            self.model = Model([
-                Layer(24, 42),
-                Layer(24, 24),
-                Layer(24, 24),
-                Layer(24, 24),
-                Layer(1, 24)
-            ])
+            self.model = Model()
+
         self.exploration = exploration
+
+    def getPositionStrengths(self, board, colorToMove):
+        moves = {}
+        testGame = Game()
+        #print(gameObject.board)
+        for move in testGame.legalMoves():
+            testGame.board = np.copy(board)
+            testGame.move(colorToMove, move)
+            # add the best move, times own color so that the max will be the lowest if playing as -1
+            moves[move] = self.model.get(testGame.board)
+        return moves
 
     def getMove(self, board):
         testGame = Game()
         testGame.board = np.copy(board)
-
+        possibleMoves = {}
         #decide whether to explore to exploit
-        if np.random.uniform(0,1) > self.exploration:
-            possibleMoves = {}
+        if random() > self.exploration:
             for move in testGame.legalMoves():
                 testGame.board = np.copy(board)
                 testGame.move(self.color, move)
-                #add the best move, times own color so that the max will be the losest if playing as -1
-                possibleMoves[move] = self.model.forward(np.reshape(testGame.board, 42)) * self.color
+                # add the best move, times own color so that the max will be the lowest if playing as -1
+                possibleMoves[move] = self.model.get(testGame.board) * self.color
             bestMove = max(possibleMoves, key=possibleMoves.get)
             return bestMove
         else:
-            return np.random.choice(testGame.legalMoves)
+            moveChoices = testGame.legalMoves()
+            return np.random.choice(moveChoices)
 
-    def trainWin(self, board):
-        #backpropogation
-        self.model.backPropagate(np.reshape(board, 42), self.color)
+    def trainBack(self, board, actualStrength, lastMoveColor, verbose = False):
+        if verbose:
+            print(f'Training\n{board}')
+        testGame = Game()
+        testGame.board = np.copy(board)
+        if not testGame.empty():
+            for epochs in range(5):
+                self.model.train(board, actualStrength)
+            ancestors = testGame.getPreviousPositions(lastMoveColor)
+            #print(f'Ancestors\n{ancestors}')
+            #ancestorGame = Game()
+            for ancestor in ancestors:
+                #ancestorGame.board = np.copy(ancestor)
+                possibleMoves = self.getPositionStrengths(ancestor, lastMoveColor * -1)
+                #print(possibleMoves)
+                if lastMoveColor == 1:
+                    highestStrength = max(possibleMoves.values())
+                else:
+                    highestStrength = min(possibleMoves.values())
+                highestStrength = float(highestStrength)
+                #print(highestStrength)
+                self.trainBack(ancestor, highestStrength, lastMoveColor * -1, verbose)
+
 
 
 
     def saveModel(self):
-        with open('modelData.pkl', 'wb') as file:
-            dump(self.model, file)
+        self.model.save()
+
+    def findPossibleAncestors(self, board, lastColortoMove):
+        testGame = Game()
+        testGame.board = np.copy(board)
+
