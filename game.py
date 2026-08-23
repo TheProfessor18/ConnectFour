@@ -12,17 +12,17 @@ class Game:
 
     def move(self, color, position):
         self.moveSequence += str(position)
-        column = self.board[:,position]
-        for y, chip in enumerate(column):
+        columns = self.board[:,position]
+        for y, chip in enumerate(columns):
 
             #error handling required for the first one since it will reference past the end of the array
             try:
-                if chip == self.emptyValue and column[y+1] != self.emptyValue:
-                    column[y] = color
+                if chip == self.emptyValue and columns[y+1] != self.emptyValue:
+                    columns[y] = color
                     break
             except IndexError:
                 if chip == self.emptyValue:
-                    column[y] = color
+                    columns[y] = color
                     break
         else:
             #Invalid move, try again
@@ -93,7 +93,23 @@ class Game:
         #Return False if no wins detected
         return False
 
+    def empty(self):
+        return not 1 in self.board
 
+    def getPreviousPositions(self, lastColorToMove):
+        opponentColor = lastColorToMove * -1
+        previousPositions = []
+        #print(f'Looking to remove {colorToRemove}')
+        for c, column in enumerate(self.board.T):
+            for i, chip in enumerate(column):
+                if chip == lastColorToMove:
+                    newPosition = np.copy(self.board)
+                    newPosition[i][c] = 0
+                    previousPositions.append(newPosition)
+                    break
+                elif chip == opponentColor:
+                    break
+        return previousPositions
 
 #Two player game if run directly (for testing)
 if __name__ == "__main__":
