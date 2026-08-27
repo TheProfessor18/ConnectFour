@@ -1,92 +1,118 @@
 from game import Game
-from model import Model
 import numpy as np
-from math import log, floor
 from pickle import load
+from multiprocessing import Process, Pipe
+from time import sleep
+
+class Entry:
+    def __init__(self, gameObject):
+        self.position = gameObject
+        self.legalMoves = gameObject.legalMoves()
+        self.winningMoves = []
+        self.losingMoves = []
 
 class Agent:
 
-    def __init__(self, model, color, startingforsight):
-        self.model = model
-        self.color = color
-        tempGame = Game()
-        self.normalMoveCount = len(tempGame.legalMoves())
-        self.startingforsight = startingforsight
+    def __init__(self, agentColor, gameObject):
+        self.color = agentColor
+        self.game = gameObject
+        self.database = {}
 
+        #set up background searching process
+        self.mainConn, searchConn = Pipe()
+        backgroundSearch = Process(target=self.backgroundSearch, args=(searchConn,))
+        backgroundSearch.start()
+        self.mainConn.send('Main Ready')
 
+        #Wait for the background search to be ready before allowing the main program to continue.
+        waitingForSub = True
+        while waitingForSub:
+            if self.mainConn.poll():
+                if self.mainConn.recv() == 'Subprocess Ready':
+                    waitingForSub = False
+            sleep(0.5)
 
-    def lookAhead(self, movesAhead, board, color):
-        #if (board in self.movesDatabase):
-        testGame = Game()
-        testGame.board = np.copy(board)
-        possibleMoves = testGame.legalMoves()
-        canWin = False
-        forcedLoss = False
-        winningMoves = np.array([])
-        losingMoves = np.array([])
-        if movesAhead == 0:
-            return False, False, np.array([]), np.array([])
+    def move(self):
+        #send the background search an updated copy of the game
+        self.mainConn.send(self.game)
+
+        #get an updated copy of the database
+        waitingForResponse = True
+        while waitingForResponse:
+            if self.mainConn.poll():
+                self.database = self.mainConn.recv()
+                waitingForResponse = False
+            sleep(0.5)
+
+        key = np.array2string(np.copy(self.game.board))
+        stateData = self.database[key]
+        print(stateData.legalMoves, stateData.winningMoves, stateData.losingMoves)
+        if stateData.winningMoves:
+           move = stateData.winningMoves[0]
         else:
-            for move in possibleMoves:
-                testGame.board = np.copy(board)
-                testGame.move(color, move)
-                if testGame.over() and testGame.winner == color:
-                    canWin = True
-                    winningMoves = np.append(winningMoves, move)
+            possibleMoves = np.setdiff1d(stateData.legalMoves, stateData.losingMoves)
+            move = possibleMoves[0]
+
+        self.game.move(self.color, move)
+        self.updateFocus()
+
+    def updateFocus(self):
+        self.mainConn.send(self.game)
+        waiting = True
+        while waiting:
+            if self.mainConn.poll():
+                self.database = self.mainConn.recv()
+                waiting = False
+            sleep(0.5)
+
+    def backgroundSearch(self, connectionToMain):
+
+        movesPerRound = 500
+        game = Game()
+        focus = game.moveSequence
+
+        database = {np.array2string(np.copy(game.board)):Entry(game)}
+        inprocess = [database[np.array2string(game.board)]]
+        nextRound = []
+
+        print('Background search starting...')
+        while True:
+
+            #check for messages
+            if connectionToMain.poll():
+                message = connectionToMain.recv()
+                if message == 'Main Ready':
+                    connectionToMain.send('Subprocess Ready')
                 else:
-                    opponentCanWin, opponentForcedLoss, opponentWinningMoves, opponentLosingMoves = self.lookAhead(movesAhead - 1, testGame.board, color * -1)
-                    if opponentCanWin:
-                        losingMoves = np.append(losingMoves, move)
-                    if opponentForcedLoss:
-                        winningMoves = np.append(winningMoves, move)
-                        canWin = True
-            if np.array_equal(possibleMoves, losingMoves):
-                forcedLoss = True
-            return canWin, forcedLoss, winningMoves, losingMoves
+                    #return the current form of the database for the program to process, and also adjust search focus
+                    focus = message.moveSequence
+                    connectionToMain.send(database)
 
-    def action(self, board):
-        #get the neural networks moves, and then compare to protective logic.
-        if self.color == 1:
-            boardForModel = board
-        else:
-            #invert board if playing second
-            boardForModel = board * -1
+            for position in inprocess[:movesPerRound]:
+                if focus in position.position.moveSequence:
+                    for move in position.legalMoves:
+                        testGame = position.position.copy()
+                        testGame.move(position.position.turn, move)
+                        if testGame.over() and testGame.winner == position.position.turn:
+                            position.winningMoves.append(move)
+                            self.updateAncestors(position, database)
+                        else:
+                            newEntry = Entry(testGame.copy())
+                            database[np.array2string(np.copy(testGame.board))] = newEntry
+                            nextRound.append(newEntry)
 
-        modelMoves = self.model.forward(boardForModel)
+            inprocess = inprocess[movesPerRound:] + nextRound[:]
+            nextRound = []
 
-        testGame = Game()
-        testGame.board = board
-        legalMoves = testGame.legalMoves()
+    def updateAncestors(self, position, database, thisround = 1):
+        parent = position.position.previousPosition()
+        parentData = database[np.array2string(np.copy(parent.board))]
+        if int(position.position.moveSequence[-1]) not in parentData.losingMoves:
+            parentData.losingMoves.append(int(position.position.moveSequence[-1]))
 
-        #adjusts forsight depending on how many legal moves are left
-        try:
-            forsightMultiplier = log(self.normalMoveCount)/log(len(legalMoves))
-        except:
-            #eliminate the division by zero problem.
-            forsightMultiplier = 1
-        forsight = floor(self.startingforsight * (forsightMultiplier))
-
-        lineToWin, doomed, winningMoves, losingMoves = self.lookAhead(forsight, board, self.color)
-
-        if lineToWin:
-            print(f'Winning line found at {int(winningMoves[0])}')
-            #backpropogate to strengthen this move in the model
-            return int(winningMoves[0])
-        elif doomed:
-            print('Game is lost, making random moves until end')
-            return legalMoves[0]
-        else:
-            possibleMoves = legalMoves
-            possibleMoves = np.setdiff1d(possibleMoves, losingMoves)
-            for move in modelMoves:
-                if np.argmax(modelMoves) in possibleMoves:
-                    return np.argmax(modelMoves)
-                else:
-                    modelMoves[np.argmax(modelMoves)] = 0
-
-
-
-
-
-
-
+        if set(parentData.losingMoves) == set(parentData.legalMoves):
+            grandparent = parent.previousPosition()
+            grandparentData = database[np.array2string(np.copy(grandparent.board))]
+            if int(parent.moveSequence[-1]) not in grandparentData.winningMoves:
+                grandparentData.winningMoves.append(int(parent.moveSequence[-1]))
+            self.updateAncestors(grandparentData, database, thisround + 1)

@@ -1,29 +1,32 @@
 from game import Game
-from visualize import Visualization
 from agent import Agent
-from model import Model, Layer
-from pickle import dump, load
+from time import sleep
+from pickle import dump
 
-newGame = Game()
-vis = Visualization()
-model = Model([
-            Layer(16, 42),
-            Layer(16,16),
-            Layer(16,16),
-            Layer(7, 16)
-        ])
-agent = Agent(model, -1, 6)
+if __name__ == '__main__':
 
-color = -1
-while not newGame.over():
-    vis.display(newGame.board)
-    if color == 1:
-        move = int(input(f"{color}, enter your move: "))
-    else:
-        move = agent.action(newGame.board)
-    #make the inputted move, but only change the player if the move is accepted.
-    if newGame.move(color, move):
-        color *= -1
-    else:
-        print('Invalid move, try again')
-print(f"The winner is {newGame.winner}")
+    game = Game()
+    agent = Agent(-1, game)
+
+    color = 1
+
+    sleep(5)
+    try:
+        while not game.over():
+            if color == 1:
+                move = int(input(f"{color}, enter your move: "))
+                if game.move(color, move):
+                    color *= -1
+                    agent.updateFocus()
+                else:
+                    print('Invalid move, try again')
+            else:
+                sleep(5)
+                agent.move()
+                color *= -1
+            print(game.board)
+
+        print(f"The winner is {game.winner}")
+    except:
+        with open('database.pkl', 'wb') as file:
+            dump(agent.database, file)
