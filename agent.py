@@ -11,6 +11,10 @@ class Entry:
         self.winningMoves = []
         self.losingMoves = []
 
+    def printData(self):
+        print(f'{self.position.turn} to move, looking at\n{self.position.board}\nsequence: {self.position.moveSequence}\nLosing moves: {self.losingMoves}\nWinning moves: {self.winningMoves}')
+
+
 class Agent:
 
     def __init__(self, agentColor, gameObject):
@@ -43,8 +47,9 @@ class Agent:
                 self.database = self.mainConn.recv()
                 waitingForResponse = False
             sleep(0.5)
+        print(f'Response received (database to move function)')
 
-        key = np.array2string(np.copy(self.game.board))
+        key = self.game.moveSequence
         stateData = self.database[key]
         print(stateData.legalMoves, stateData.winningMoves, stateData.losingMoves)
         if stateData.winningMoves:
@@ -71,8 +76,8 @@ class Agent:
         game = Game()
         focus = game.moveSequence
 
-        database = {np.array2string(np.copy(game.board)):Entry(game)}
-        inprocess = [database[np.array2string(game.board)]]
+        database = {game.moveSequence:Entry(game)}
+        inprocess = [database[game.moveSequence]]
         nextRound = []
 
         print('Background search starting...')
@@ -81,12 +86,14 @@ class Agent:
             #check for messages
             if connectionToMain.poll():
                 message = connectionToMain.recv()
+                print(f'Message received: {message}')
                 if message == 'Main Ready':
                     connectionToMain.send('Subprocess Ready')
                 else:
                     #return the current form of the database for the program to process, and also adjust search focus
                     focus = message.moveSequence
                     connectionToMain.send(database)
+                    print('Database sent')
 
             for position in inprocess[:movesPerRound]:
                 if focus in position.position.moveSequence:
@@ -98,7 +105,7 @@ class Agent:
                             self.updateAncestors(position, database)
                         else:
                             newEntry = Entry(testGame.copy())
-                            database[np.array2string(np.copy(testGame.board))] = newEntry
+                            database[testGame.moveSequence] = newEntry
                             nextRound.append(newEntry)
 
             inprocess = inprocess[movesPerRound:] + nextRound[:]
@@ -106,13 +113,15 @@ class Agent:
 
     def updateAncestors(self, position, database, thisround = 1):
         parent = position.position.previousPosition()
-        parentData = database[np.array2string(np.copy(parent.board))]
+        parentData = database[parent.moveSequence]
         if int(position.position.moveSequence[-1]) not in parentData.losingMoves:
             parentData.losingMoves.append(int(position.position.moveSequence[-1]))
 
+
         if set(parentData.losingMoves) == set(parentData.legalMoves):
             grandparent = parent.previousPosition()
-            grandparentData = database[np.array2string(np.copy(grandparent.board))]
+            grandparentData = database[grandparent.moveSequence]
             if int(parent.moveSequence[-1]) not in grandparentData.winningMoves:
                 grandparentData.winningMoves.append(int(parent.moveSequence[-1]))
+
             self.updateAncestors(grandparentData, database, thisround + 1)

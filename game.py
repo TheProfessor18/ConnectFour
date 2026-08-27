@@ -98,16 +98,19 @@ class Game:
     def empty(self):
         return not 1 in self.board or not -1 in self.board
 
+    #validated, works correctly
     def previousPosition(self):
         if not self.empty():
+            #print(f'Original game sequence: {self.moveSequence} for board:\n{self.board}\n\n')
             previousPosition = self.copy()
-            previousPosition.moveSequence = previousPosition.moveSequence[:-1]
+            previousPosition.moveSequence = self.moveSequence[:-1]
             previousPosition.turn *= -1
             column = previousPosition.board[:, int(self.moveSequence[-1])]
             for y, chip in enumerate(column):
-                if chip == previousPosition.turn:
+                if chip != self.emptyValue:
                     column[y] = self.emptyValue
                     break
+            #print(f'New game sequence: {previousPosition.moveSequence} for board:\n{previousPosition.board}\n\n')
             return previousPosition
 
     def copy(self):

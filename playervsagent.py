@@ -10,7 +10,6 @@ if __name__ == '__main__':
 
     color = 1
 
-    sleep(5)
     try:
         while not game.over():
             if color == 1:
@@ -21,7 +20,7 @@ if __name__ == '__main__':
                 else:
                     print('Invalid move, try again')
             else:
-                sleep(5)
+                #sleep(5)
                 agent.move()
                 color *= -1
             print(game.board)
