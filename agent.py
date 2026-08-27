@@ -36,6 +36,17 @@ class Agent:
                     waitingForSub = False
             sleep(0.5)
 
+    def opponentMove(self):
+        self.mainConn.send(self.game)
+
+        # get an updated copy of the database
+        waitingForResponse = True
+        while waitingForResponse:
+            if self.mainConn.poll():
+                positionData = self.mainConn.recv()
+                waitingForResponse = False
+            sleep(0.5)
+
     def move(self):
         #send the background search an updated copy of the game
         self.mainConn.send(self.game)
@@ -44,31 +55,23 @@ class Agent:
         waitingForResponse = True
         while waitingForResponse:
             if self.mainConn.poll():
-                self.database = self.mainConn.recv()
+                positionData = self.mainConn.recv()
                 waitingForResponse = False
             sleep(0.5)
         print(f'Response received (database to move function)')
 
-        key = self.game.moveSequence
-        stateData = self.database[key]
-        print(stateData.legalMoves, stateData.winningMoves, stateData.losingMoves)
-        if stateData.winningMoves:
-           move = stateData.winningMoves[0]
+        print(positionData.legalMoves, positionData.winningMoves, positionData.losingMoves)
+        if positionData.winningMoves:
+           move = positionData.winningMoves[0]
         else:
-            possibleMoves = np.setdiff1d(stateData.legalMoves, stateData.losingMoves)
-            move = possibleMoves[0]
+            possibleMoves = np.setdiff1d(positionData.legalMoves, positionData.losingMoves)
+            try:
+                move = possibleMoves[0]
+            except IndexError:
+                print(f'Agent for {self.color} lost')
+                move = positionData.legalMoves[0]
 
         self.game.move(self.color, move)
-        self.updateFocus()
-
-    def updateFocus(self):
-        self.mainConn.send(self.game)
-        waiting = True
-        while waiting:
-            if self.mainConn.poll():
-                self.database = self.mainConn.recv()
-                waiting = False
-            sleep(0.5)
 
     def backgroundSearch(self, connectionToMain):
 
@@ -92,7 +95,7 @@ class Agent:
                 else:
                     #return the current form of the database for the program to process, and also adjust search focus
                     focus = message.moveSequence
-                    connectionToMain.send(database)
+                    connectionToMain.send(database[focus])
                     print('Database sent')
 
             for position in inprocess[:movesPerRound]:

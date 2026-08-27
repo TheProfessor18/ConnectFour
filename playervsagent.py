@@ -16,11 +16,11 @@ if __name__ == '__main__':
                 move = int(input(f"{color}, enter your move: "))
                 if game.move(color, move):
                     color *= -1
-                    agent.updateFocus()
+                    agent.opponentMove()
                 else:
                     print('Invalid move, try again')
             else:
-                #sleep(5)
+                sleep(10)
                 agent.move()
                 color *= -1
             print(game.board)
