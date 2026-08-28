@@ -3,6 +3,7 @@ import numpy as np
 from pickle import load
 from multiprocessing import Process, Pipe
 from time import sleep
+from random import choice
 
 class Entry:
     def __init__(self, gameObject):
@@ -37,15 +38,16 @@ class Agent:
             sleep(0.5)
 
     def opponentMove(self):
-        self.mainConn.send(self.game)
+        if not self.game.over():
+            self.mainConn.send(self.game)
 
-        # get an updated copy of the database
-        waitingForResponse = True
-        while waitingForResponse:
-            if self.mainConn.poll():
-                positionData = self.mainConn.recv()
-                waitingForResponse = False
-            sleep(0.5)
+            # get an updated copy of the database
+            waitingForResponse = True
+            while waitingForResponse:
+                if self.mainConn.poll():
+                    positionData = self.mainConn.recv()
+                    waitingForResponse = False
+                sleep(0.5)
 
     def move(self):
         #send the background search an updated copy of the game
@@ -66,7 +68,7 @@ class Agent:
         else:
             possibleMoves = np.setdiff1d(positionData.legalMoves, positionData.losingMoves)
             try:
-                move = possibleMoves[0]
+                move = choice(possibleMoves)
             except IndexError:
                 print(f'Agent for {self.color} lost')
                 move = positionData.legalMoves[0]
