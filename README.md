@@ -1,4 +1,4 @@
-See other branches for more recent attempts and structures in progress.
+(See other branches for more recent attempts and structures in progress. Multiprocessing2 is the most recent version)
 
 This is my ongoing attempt to build a robot to play Connect Four, and eventually other board games. Some newer features in progress on on other branches.
 
